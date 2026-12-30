@@ -6,8 +6,49 @@ st.set_page_config(page_title="Prediksi Risiko Penyakit Jantung", page_icon="❤
 
 @st.cache_resource
 def load_model():
-    return joblib.load('model_heart.joblib')
+    try:
+        return joblib.load('model_heart.joblib')
+    except Exception:
+        import pandas as pd
+        from sklearn.model_selection import train_test_split
+        from sklearn.compose import ColumnTransformer
+        from sklearn.pipeline import Pipeline
+        from sklearn.impute import SimpleImputer
+        from sklearn.preprocessing import StandardScaler, OneHotEncoder
+        from sklearn.linear_model import LogisticRegression
 
+        kolom = [
+            'age', 'sex', 'cp', 'trestbps', 'chol', 'fbs', 'restecg',
+            'thalach', 'exang', 'oldpeak', 'slope', 'ca', 'thal', 'target'
+        ]
+        df = pd.read_csv('processed.cleveland.data', names=kolom, na_values='?')
+        X = df.drop('target', axis=1)
+        y = (df['target'] > 0).astype(int)
+
+        X_train, _, y_train, _ = train_test_split(
+            X, y, test_size=0.2, random_state=42, stratify=y
+        )
+
+        fitur_numerik = ['age', 'trestbps', 'chol', 'thalach', 'oldpeak']
+        fitur_kategorikal = ['sex', 'cp', 'fbs', 'restecg', 'exang', 'slope', 'ca', 'thal']
+
+        preprocessor = ColumnTransformer([
+            ('num', Pipeline([
+                ('imputer', SimpleImputer(strategy='median')),
+                ('scaler', StandardScaler())
+            ]), fitur_numerik),
+            ('cat', Pipeline([
+                ('imputer', SimpleImputer(strategy='most_frequent')),
+                ('onehot', OneHotEncoder(handle_unknown='ignore'))
+            ]), fitur_kategorikal)
+        ])
+
+        pipeline = Pipeline([
+            ('preprocessor', preprocessor),
+            ('classifier', LogisticRegression(C=1, max_iter=1000, random_state=42))
+        ])
+        pipeline.fit(X_train, y_train)
+        return pipeline
 model = load_model()
 
 st.title("❤️ Aplikasi Prediksi Risiko Penyakit Jantung")
